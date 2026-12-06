@@ -1,0 +1,64 @@
+name: Build and Release PS5 PIN Locker
+
+on:
+  push:
+    branches: [ main ]
+    tags: [ 'v*' ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install build prerequisites
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang-18 lld-18 make wget unzip zip
+
+      - name: Install ps5-payload-sdk and SQLite amalgamation
+        run: |
+          wget -q https://github.com/ps5-payload-dev/sdk/releases/latest/download/ps5-payload-sdk.zip
+          sudo unzip -q ps5-payload-sdk.zip -d /opt
+          mkdir -p third_party
+          wget -q https://www.sqlite.org/2024/sqlite-amalgamation-3460100.zip
+          unzip -q -j sqlite-amalgamation-3460100.zip "*/sqlite3.c" "*/sqlite3.h" -d third_party
+
+      - name: Build ps5-pin-locker.elf and websrv package
+        run: |
+          export PS5_PAYLOAD_SDK=/opt/ps5-payload-sdk
+          make clean package
+          (cd dist/websrv && zip -r ../../dist/PS5PinLocker-websrv.zip PS5PinLocker)
+
+      - name: Run unit tests
+        run: |
+          clang-18 -O2 -Wall -Wextra -Iinclude -Ithird_party \
+            tests/test_locker_store.c src/locker_store.c third_party/sqlite3.c \
+            -o /tmp/test_locker_store
+          /tmp/test_locker_store
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: ps5-pin-locker-${{ github.ref_name }}
+          path: |
+            ps5-pin-locker.elf
+            dist/PS5PinLocker-websrv.zip
+
+      - name: Create GitHub Release for tag
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          name: PS5 PIN Locker ${{ github.ref_name }}
+          body: |
+            PS5 PIN Locker ${{ github.ref_name }} (FW 5.00 - 13.60, tested build for 9.20 / 13.20 / 13.60)
+            - `ps5-pin-locker.elf`: Standalone ELF payload for `elfldr` (port 9021)
+            - `PS5PinLocker-websrv.zip`: Extract to `/data/homebrew/PS5PinLocker/` for `websrv` (port 8080)
+          files: |
+            ps5-pin-locker.elf
+            dist/PS5PinLocker-websrv.zip

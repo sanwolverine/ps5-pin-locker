@@ -1,0 +1,22 @@
+# Build outputs
+*.elf
+*.o
+*.a
+dist/
+
+# Cloned upstream reference repos
+refs/
+
+# Downloaded third-party SQLite amalgamation (fetched by scripts/setup_wsl.sh)
+third_party/
+
+# Local test artifacts & OS files
+/tmp/
+__pycache__/
+*.pyc
+*.db
+*.db-wal
+*.db-shm
+*.bak
+.DS_Store
+Thumbs.db
